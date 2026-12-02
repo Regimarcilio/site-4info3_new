@@ -1,5 +1,5 @@
 {
-  "name": "site-4info3-backend",
+  "name": "autoflow-backend",
   "version": "1.0.0",
   "description": "API Node.js/TypeScript para SaaS de Lojas de Veículos",
   "main": "dist/index.js",
@@ -11,21 +11,28 @@
     "test": "vitest run",
     "lint": "eslint 'src/**/*.ts'"
   },
-  "keywords": ["saas", "electron", "postgresql", "multi-tenant"],
+  "keywords": [
+    "saas",
+    "electron",
+    "postgresql",
+    "multi-tenant"
+  ],
   "author": "PLANMASTER",
   "license": "MIT",
   "dependencies": {
-    "express": "^4.19.2",
-    "pg": "^8.11.3",
-    "jsonwebtoken": "^9.0.2",
-    "helmet": "^7.0.0",
     "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "helmet": "^7.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.3",
     "zod": "^3.22.4"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/node": "^20.11.30",
-    "@types/jwt": "^0.0.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20.19.43",
+    "@types/pg": "^8.23.1",
     "nodemon": "^3.0.4",
     "typescript": "^5.4.5"
   }

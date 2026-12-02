@@ -18,7 +18,7 @@
 ## 6.1 Estrutura de Pastas Proposta (Final)
 
 ```
-/site-4info3_new/
+/autoflow/
 ├── docs/                    # Toda documentação do projeto
 │   ├── 01-visao-e-escopo.md
 │   ├── SRS.md

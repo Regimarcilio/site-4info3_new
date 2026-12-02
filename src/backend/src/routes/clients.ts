@@ -1,4 +1,6 @@
 /**
+import { authenticateToken } from "../routes/vehicles.js";
+import { getTenantSchema } from "../config/database.js";
  * Rotas de Clientes com Isolation por Tenant
  * 
  * Todas as operações de cliente são automaticamente isoladas pelo schema

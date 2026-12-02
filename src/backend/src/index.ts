@@ -12,13 +12,12 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import { createPostgreSQLPool } from './config/database';
-import { setupAuthRoutes } from './routes/auth';
-import { setupTenantRoutes } from './routes/tenant';
-import { setupVehicleRoutes } from './routes/vehicles';
-import { setupClientRoutes } from './routes/clients';
-import { setupSaleRoutes } from './routes/sales';
-import { setupDashboardRoutes } from './routes/dashboard';
+import { createPostgreSQLPool } from './config/database.js';
+import { setupAuthRoutes } from './routes/auth.js';
+import { setupVehicleRoutes } from './routes/vehicles.js';
+import { setupClientRoutes } from './routes/clients.js';
+import { setupSaleRoutes } from './routes/sales.js';
+import { setupDashboardRoutes } from './routes/dashboard.js';
 
 // Inicializar app Express
 const app = express();
@@ -30,64 +29,31 @@ app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// ============================================================
-// CONFIGURAÇÃO DO BANCO DE DADOS
-// ============================================================
-
-let dbPool: ReturnType<typeof createPostgreSQLPool>;
-
-async function initializeDatabase() {
-  try {
-    dbPool = createPostgreSQLPool();
-    await dbPool.connect();
-    console.log('✅ Banco de dados conectado com sucesso');
-
-    // Verificar/criar schemas dos tenants durante o initialization
-    // Isso roda apenas uma vez ou quando novos tenants são adicionados
-    console.log('🔧 Verificando schemas dos tenants durante init...');
-
-  } catch (error) {
-    console.error('❌ Falha ao conectar ao banco de dados:', error);
-    process.exit(1);
-  }
-}
-
-// ============================================================
-// ROTAS DA API
-// ============================================================
-
 // Health check
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    tenant: req.tenantId || 'global'
   });
 });
 
 // Rotas de Autenticação
-setupAuthRoutes(app, dbPool);
-
-// Rotas de Tenant/Configuração
-setupTenantRoutes(app, dbPool);
+setupAuthRoutes(app, pool);
 
 // Rotas de Veículos
-setupVehicleRoutes(app, dbPool);
+setupVehicleRoutes(app, pool);
 
 // Rotas de Clientes
-setupClientRoutes(app, dbPool);
+setupClientRoutes(app, pool);
 
 // Rotas de Vendas
-setupSaleRoutes(app, dbPool);
+setupSaleRoutes(app, pool);
 
 // Rotas de Dashboard/Relatórios
-setupDashboardRoutes(app, dbPool);
+setupDashboardRoutes(app, pool);
 
-// ============================================================
-// TRATAMENTO DE ERROS GLOBAL
-// ============================================================
-
+// Tratamento de erros global
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error('⚠️ Erro não tratado:', err.stack);
   res.status(500).json({
@@ -102,27 +68,20 @@ app.use((req: express.Request, res: express.Response) => {
   res.status(404).json({ error: 'Rota não encontrada' });
 });
 
-// ============================================================
-// INICIALIZAÇÃO DO SERVIDOR
-// ============================================================
-
+// Inicialização do servidor
 let server: any;
 
 async function startServer() {
   try {
-    // Inicializar banco de dados primeiro
-    await initializeDatabase();
-
-    // Iniciar servidor HTTP
     server = app.listen(PORT, () => {
-      console.log(`========================================`);
-      console.log(`🚀 Backend API rodando em http://localhost:${PORT}`);
-      console.log(`📊 Ambiente: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`========================================`);
+      console.log('========================================');
+      console.log('🚀 Backend API rodando em http://localhost:' + PORT);
+      console.log('📊 Ambiente: ' + (process.env.NODE_ENV || 'development'));
+      console.log('========================================');
     });
 
     // Graceful shutdown
-    const shutdown = async () => => {
+    const shutdown = async () => {
       console.log('🛑 Recebido sinal de shutdown...');
       try {
         if (server) {
@@ -130,8 +89,8 @@ async function startServer() {
             console.log('📡 Servidor HTTP fechado');
           });
         }
-        if (dbPool) {
-          await dbPool.end();
+        if (pool) {
+          await pool.end();
           console.log('💾 Conexão de banco de dados encerrada');
         }
         process.exit(0);
@@ -141,10 +100,8 @@ async function startServer() {
       }
     };
 
-    // Handle sinais de sistema
     process.on('SIGTERM', shutdown);
     process.on('SIGINT', shutdown);
-
   } catch (error) {
     console.error('❌ Falha crítica ao iniciar servidor:', error);
     process.exit(1);
@@ -152,5 +109,3 @@ async function startServer() {
 }
 
 startServer();
-
-export { app, dbPool, initializeDatabase };

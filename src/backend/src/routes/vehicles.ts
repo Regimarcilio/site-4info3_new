@@ -1,4 +1,6 @@
 /**
+import { authenticateToken } from "../routes/vehicles";
+import { getTenantSchema } from "../config/database";
  * Rotas de Veículos (CRUD) com Isolation por Tenant
  * 
  * Todas as queries agora filtram automaticamente pelo schema do tenant

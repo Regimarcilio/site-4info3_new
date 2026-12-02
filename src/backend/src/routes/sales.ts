@@ -1,4 +1,6 @@
 /**
+import { authenticateToken } from "../routes/vehicles";
+import { getTenantSchema } from "../config/database";
  * Rotas de Vendas com Isolation por Tenant
  * 
  * Todas as operações de venda são automaticamente isoladas pelo schema
