@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Gestão - Loja de Veículos</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <!-- Fontes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <!-- Ionicons para ícones -->
+  <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
+  <!-- CSS Principal (variáveis de tema serão injetadas pelo main process) -->
+  <link rel="stylesheet" href="/static/css/base.css">
+  <!-- Estilo dinâmico será injetado via JavaScript após login -->
+</head>
+<body>
+  <div id="loading-screen">
+    <div class="loading-spinner">
+      <ion-icon name="loader-circle" class="spinner-icon"></ion-icon>
+      <span>Sistema carregando...</span>
+    </div>
+  </div>
+
+  <div id="root"></div>
+
+  <!-- JavaScript principal - será substituído pelo conteúdo do main process -->
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
