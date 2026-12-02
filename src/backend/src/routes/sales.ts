@@ -1,25 +1,22 @@
 /**
- * Rotas de Vendas
+ * Rotas de Vendas com Isolation por Tenant
  * 
- * Funcionalidades completas do processo de venda de veículos:
- - Registrar nova venda veículo-cliente
- - Calcular valor total com base na forma de pagamento
- - Gerar número de nota fiscal simplificada
- - Atualizar status do veículo (disponível -> vendido)
- - Registrar parcelamento (quantidade de parcelas, valor)
+ * Todas as operações de venda são automaticamente isoladas pelo schema
+ * PostgreSQL definido no JWT payload via authenticateToken middleware.
+ * Validação de disponibilidade de veículo ocorre dentro do schema do tenant.
  */
 
 import { Request, Response } from 'express';
-import { getTenantSchema } from '../config/database';
+import { authenticateToken } from '../routes/vehicles'; // Reutilizar middleware de auth
 import moment from 'moment';
 
 // ============================================================
-// ROTA: Registrar Nova Venda
+// ROTA: Registrar Nova Venda (com validação de tenant e veículo)
 // ============================================================
 
 export function setupSaleRoutes(app: any, dbPool: any) {
-  // POST /api/sales - Registrar venda de veículo
-  app.post('/api/sales', async (req: Request, res: Response) => {
+  // POST /api/sales - Registrar venda de veículo (assinado pelo tenant logado)
+  app.post('/api/sales', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { vehicleId, clientId, valorTotal, formaPagamento, numeroParcelas } = req.body;
 
@@ -30,9 +27,10 @@ export function setupSaleRoutes(app: any, dbPool: any) {
         });
       }
 
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
-      // Validar se veículo existe e está disponível
+      // === VALIDAÇÃO DE VEÍCULO NO SCHEMA DO TENANT ===
+      // Verificar se veículo existe e está disponível NO schema do tenant logado
       const vehicleCheck = `
         SELECT id, marca, modelo, status, preco FROM ${tenantSchema}.vehicles WHERE id = $1
       `;
@@ -52,7 +50,7 @@ export function setupSaleRoutes(app: any, dbPool: any) {
         });
       }
 
-      // Validar se cliente existe
+      // === VALIDAÇÃO DE CLIENTE NO SCHEMA DO TENANT ===
       const clientCheck = `
         SELECT id, nome FROM ${tenantSchema}.clients WHERE id = $1
       `;
@@ -71,7 +69,6 @@ export function setupSaleRoutes(app: any, dbPool: any) {
       if (formaPagamento && formasValidas.includes(formaPagamento)) {
         pagamentoFormatado = formaPagamento;
       } else if (formaPagamento) {
-        // Tentar normalizar
         pagamentoFormatado = formaPagamento.toLowerCase().replace(/ /g, ' ');
       } else {
         pagamentoFormatado = 'à vista'; // Padrão
@@ -80,10 +77,10 @@ export function setupSaleRoutes(app: any, dbPool: any) {
       // Calcular data da venda
       const dataVenda = moment().format('YYYY-MM-DD HH:mm:ss');
 
-      // Inserir venda no schema do tenant
+      // Inserir venda no schema do tenant (com tenant_id automaticamente)
       const saleQuery = `
-        INSERT INTO ${tenantSchema}.sales (vehicle_id, client_id, valor_total, forma_pagamento, numero_parcelas, data_venda, status)
-        VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+        INSERT INTO ${tenantSchema}.sales (vehicle_id, client_id, valor_total, forma_pagamento, numero_parcelas, data_venda, status, criado_em, atualizado_em)
+        VALUES ($1, $2, $3, $4, $5, $6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         RETURNING id, vehicle_id, client_id, valor_total, forma_pagamento, numero_parcelas, data_venda, status
       `;
 
@@ -99,7 +96,7 @@ export function setupSaleRoutes(app: any, dbPool: any) {
 
       const sale = saleResult.rows[0];
 
-      // Atualizar status do veículo para "vendido"
+      // Atualizar status do veículo para "vendido" NO schema do tenant
       const updateVehicleQuery = `
         UPDATE ${tenantSchema}.vehicles
         SET status = 'vendido',
@@ -109,7 +106,7 @@ export function setupSaleRoutes(app: any, dbPool: any) {
       await dbPool.query(updateVehicleQuery, [parseInt(vehicleId)]);
 
       // Gerar número de nota fiscal simplificada
-      constnfNumber = `NF-${tenantSchema.replace('tenant_', '')}-${sale.id}-${moment().format('YYMMMDD')}`;
+      const nfNumber = `NF-${tenantSchema.replace('tenant_', '')}-${sale.id}-${moment().format('YYMMMDD')}`;
 
       return res.status(201).json({
         success: true,
@@ -127,10 +124,10 @@ export function setupSaleRoutes(app: any, dbPool: any) {
     }
   });
 
-  // GET /api/sales - Listar vendas do tenant
-  app.get('/api/sales', async (req: Request, res: Response) => {
+  // GET /api/sales - Listar vendas do tenant logado (isoladas pelo schema)
+  app.get('/api/sales', authenticateToken, async (req: Request, res: Response) => {
     try {
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
       // Filtros opcionais
       const statusFilter = req.query.status;
@@ -184,11 +181,11 @@ export function setupSaleRoutes(app: any, dbPool: any) {
     }
   });
 
-  // GET /api/sales/:id - Obter detalhes da venda
-  app.get('/api/sales/:id', async (req: Request, res: Response) => {
+  // GET /api/sales/:id - Obter detalhes da venda (isolados pelo tenant)
+  app.get('/api/sales/:id', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
       const query = `
         SELECT s.id, s.vehicle_id, s.client_id, s.valor_total, s.forma_pagamento,

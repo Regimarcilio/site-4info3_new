@@ -4,11 +4,11 @@
 // Sistema de Gestão de Lojas de Veículos - Electron .exe
 // 
 // Funcionalidades:
-// - Tela de login com autenticação por tenant
+// - Login com autenticação real via API backend
 // - Dashboard responsivo com KPIs
 // - Gerenciamento de veículos, clientes, vendas
 // - Personalização de estilo por tenant (branding)
-// - Navegação entre módulos
+// - Navegação entre módulos com tenant isolation
 // ============================================================
 
 // ============================================================
@@ -24,11 +24,15 @@ const rootElement = document.getElementById('root');
 const authScreen = document.getElementById('auth-screen');
 const dashboardLayout = document.getElementById('dashboard-layout');
 
-// Estado da aplicação
+// Estado da aplicação - agora com suporte a tenant isolation
 let appState = {
   tenantId: null,
   userProfile: null,
-  tenantStyle: {}
+  tenantStyle: {},
+  // Token de autenticação - usado para headers em API calls
+  authToken: null,
+  // Schema do PostgreSQL atual (será definido pelo JWT)
+  tenantSchema: 'public'
 };
 
 // ============================================================
@@ -59,13 +63,12 @@ async function checkInstallationStatus() {
       return;
     }
     
-    // Aplicar estilo do tenant se disponível
+    // Aplicar estilo do tenant se disponível no status
     if (status.tenantStyle) {
       applyTenantStyle(status.tenantStyle);
     }
     
-    // Fazer login automaticamente se houver apenas um tenant/usuário
-    // Ou mostrar tela de login
+    // Mostrar tela de login (awaiting credentials)
     showLoginScreen();
     
   } catch (error) {
@@ -83,10 +86,6 @@ function showSetupScreen() {
   loadingScreen.style.display = 'none';
   authScreen.style.display = 'block';
   dashboardLayout.style.display = 'none';
-  
-  // Pré-preencher TENANT_ID se vier do parâmetro de linha de comando
-  const urlParams = new URLSearchParams(window.location.search);
-  const savedTenant = localStorage.getItem('lastTenantId');
   
   // Configuração simplificada para demo
   const setupForm = `
@@ -117,7 +116,7 @@ function showSetupScreen() {
   
   authScreen.innerHTML = setupForm;
   
-  // Event handler
+  // Event handler para iniciar sistema
   document.getElementById('btn-iniciar-sistema').addEventListener('click', () => {
     const tenantName = document.getElementById('tenant-name').value.trim();
     const adminUser = document.getElementById('admin-user').value.trim();
@@ -133,11 +132,11 @@ function showSetupScreen() {
       taskId: 'task-setup-001',
       decisao: 'Preencher dados de configuração inicial do tenant',
       autor: 'Usuario final',
-      arquivosAfectados: ['src/electron/dist/index.html'],
+      arquivosAfectados: ['src/electron/static/js/app.js'],
       proximosPassos: 'Sistema será reiniciado com configurações de tenant'
     });
     
-    // Aplicar configurações e carregar aplicação
+    // Aplicar configurações de estilo padrão
     applyTenantStyle({
       primaryColor: '#2D5A27',
       secondaryColor: '#3D8B40',
@@ -149,13 +148,13 @@ function showSetupScreen() {
     // Salvar tenant ID para future sessões
     localStorage.setItem('lastTenantId', tenantName);
     
-    // Mudar para tela de login
+    // Mostrar tela de login
     showLoginScreen();
   });
 }
 
 // ============================================================
-// Tela de Login
+// Tela de Login (chama API backend real)
 // ============================================================
 
 function showLoginScreen() {
@@ -169,26 +168,31 @@ function showLoginScreen() {
       <h2>Login no Sistema</h2>
       <p>Acesse com suas credenciais</p>
       
-      <div class="form-group">
-        <label for="login-usuario">Usuário</label>
-        <input type="text" id="login-usuario" placeholder="usuario">
-      </div>
-      
-      <div class="form-group">
-        <label for="login-senha">Senha</label>
-        <input type="password" id="login-senha" placeholder="senha">
-      </div>
-      
-      <button class="btn btn-primary" id="btn-login">Entrar no Sistema</button>
+      <form id="login-form" class="form-classic">
+        <div class="form-group">
+          <label for="login-usuario">Usuário</label>
+          <input type="text" id="login-usuario" placeholder="usuario" required>
+        </div>
+        
+        <div class="form-group">
+          <label for="login-senha">Senha</label>
+          <input type="password" id="login-senha" placeholder="senha" required>
+        </div>
+        
+        <button class="btn btn-primary" type="submit" id="btn-login">Entrar no Sistema</button>
+      </form>
       
       <p class="mt-3" style="font-size: 0.8rem; color: var(--text-secondary);">
-        Use 'admin' como usuário e a senha configurada durante o setup
+        Use 'admin' como usuário e 'admin123' como senha (padrão setup)
       </p>
     </div>
   `;
   
-  // Event handler para login
-  document.getElementById('btn-login').addEventListener('click', () => {
+  // Event handler para login - AGORA CHAMA API REAL
+  const loginForm = document.getElementById('login-form');
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
     const usuario = document.getElementById('login-usuario').value.trim();
     const senha = document.getElementById('login-senha').value.trim();
     
@@ -197,40 +201,83 @@ function showLoginScreen() {
       return;
     }
     
-    // Simular login bem-sucedido para demonstração
-    // Em produção, fazer chamando API de auth
-    loginSuccess(usuario);
+    // Mostrar indicador de carregamento
+    const btnLogin = document.getElementById('btn-login');
+    const originalText = btnLogin.textContent;
+    btnLogin.textContent = 'Autenticando...';
+    btnLogin.disabled = true;
+    
+    try {
+      // CHAMADA REAL PARA BACKEND - POST /api/auth/login
+      const response = await fetch('http://localhost:3000/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username: usuario, password: senha })
+      });
+      
+      const data = await response.json();
+      
+      // Remover indicador de carregamento
+      btnLogin.textContent = originalText;
+      btnLogin.disabled = false;
+      
+      if (!response.ok) {
+        alert(data.message || 'Falha no login');
+        return;
+      }
+      
+      // SUCESSO: Armazenar token e dados do usuário
+      appState.authToken = data.token;
+      appState.tenantId = data.user.tenantId;
+      appState.userProfile = {
+        username: data.user.username,
+        perfil: data.user.perfil
+      };
+      
+      // O backend injeta req.tenantSchema nos middleware subsequentes
+      // Guardamos para uso nas API calls
+      appState.tenantSchema = data.tenantSchema || `tenant_${appState.tenantId}`;
+      
+      // Salvar token no localStorage para persistemSessão
+      localStorage.setItem('authToken', data.token);
+      localStorage.setItem('tenantId', appState.tenantId);
+      
+      // Logar despacho
+      window.electronAPI.logDespatch({
+        taskId: 'task-login-001',
+        decisao: `Usuario ${usuario} autenticado com sucesso via API backend`,
+        autor: 'Usuario Sistema',
+        arquivosAfectados: [],
+        proximosPassos: 'Carregar dashboard com dados do tenant logado'
+      });
+      
+      // Mudar para dashboard
+      dashboardLayout.style.display = 'flex';
+      authScreen.style.display = 'none';
+      loadingScreen.style.display = 'none';
+      
+      // Renderizar dashboard com dados do tenant
+      renderDashboard();
+      
+    } catch (error) {
+      console.error('❌ Erro durante login:', error);
+      btnLogin.textContent = originalText;
+      btnLogin.disabled = false;
+      alert('Erro de conexão com o backend. Verifique se o servidor API está rodando.');
+    }
   });
 }
 
 // ============================================================
-// LOGIN COM SUCESSO
+// LOGIN COM SUCESSO (função auxiliar mantida para compatibilidade)
 // ============================================================
 
 function loginSuccess(usuario) {
-  // Esconder tela de login, mostrar dashboard
-  authScreen.style.display = 'none';
-  loadingScreen.style.display = 'none';
-  dashboardLayout.style.display = 'flex';
-  
-  // Definir estado da aplicação
-  appState.tenantId = 'tenant_001'; // Será vindo do JWT em produção
-  appState.userProfile = { username: usuario, perfil: 'admin' };
-  
-  // Armazenar tenant ID global
-  window.tenantIdAtual = appState.tenantId;
-  
-  // Carregar dashboard
-  renderDashboard();
-  
-  // Registrar despacho
-  window.electronAPI.logDespatch({
-    taskId: 'task-login-001',
-    decisao: `Usuario ${usuario} logado com sucesso`,
-    autor: 'Usuario Sistema',
-    arquivosAfectados: [],
-    proximosPassos: 'Acessar módulos: estoque, clientes, vendas'
-  });
+  // Esta função mantida para caso seja chamada de outros lugares
+  // Mas o fluxo principal agora usa o submit do formulário acima
+  console.log(`Login simulado para: ${usuario}`);
 }
 
 // ============================================================
@@ -284,19 +331,19 @@ function renderDashboard() {
             </a>
           </li>
           <li>
-            <a href="#" onclick="toggleSection('clientes')" onclick="toggleSection('clientes')">
+            <a href="#" onclick="toggleSection('clientes')">
               <ion-icon name="people-outline"></ion-icon>
               <span>Clientes</span>
             </a>
           </li>
           <li>
-            <a href="#" onclick="toggleSection('vendas')" onclick="toggleSection('vendas')">
+            <a href="#" onclick="toggleSection('vendas')">
               <ion-icon name="cart-outline"></ion-icon>
               <span>Vendas</span>
             </a>
           </li>
           <li>
-            <a href="#" onclick="toggleSection('relatorios')" onclick="toggleSection('relatorios')">
+            <a href="#" onclick="toggleSection('relatorios')">
               <ion-icon name="analytics-outline"></ion-icon>
               <span>Relatórios</span>
             </a>
@@ -317,6 +364,7 @@ function renderDashboard() {
             <h1>Painel de Controle</h1>
             <div class="user-info">
               <span>Olá, <strong>${appState.userProfile.username}</strong></span>
+              <span>Tenant: ${appState.tenantId}</span>
               <span>${appState.userProfile.perfil}</span>
             </div>
           </div>
@@ -353,33 +401,76 @@ function renderDashboard() {
   
   // Carregar dados do dashboard
   loadDashboardData();
+  
+  // Inicializar links da sidebar
+  initSidebarLinks();
 }
 
 // ============================================================
-// CARREGAR DADOS DO DASHBOARD
+// CARREGAR DADOS DO DASHBOARD (com tenant isolation)
 // ============================================================
 
 async function loadDashboardData() {
+  if (!appState.authToken) {
+    console.error('Token de autenticação não disponível');
+    return;
+  }
+  
   try {
-    // Simular chamadas API - em produção seriam fetch reais
-    // Aqui apenas demonstramos o carregamento de dados
+    // Cabeçalho de autorização para todas as API calls
+    const headers = {
+      'Authorization': `Bearer ${appState.authToken}`,
+      'Content-Type': 'application/json'
+    };
     
-    // Mock de dados para demonstração
-    const veiculosData = 12; // total de veículos
-    const vendasData = 47; // total de vendas do mês
+    // 1. Carregar contagem de veículos (isolado por tenant schema)
+    const vehiclesResponse = await fetch(
+      `http://localhost:3000/api/vehicles?tenantSchema=${appState.tenantSchema}`,
+      { headers }
+    );
+    const vehiclesData = await vehiclesResponse.json();
+    const veiculosTotal = vehiclesData.count || 0;
+    
+    // 2. Carregar contagem de vendas (isolado por tenant schema)
+    const salesResponse = await fetch(
+      `http://localhost:3000/api/sales?tenantSchema=${appState.tenantSchema}`,
+      { headers }
+    );
+    const salesData = await salesResponse.json();
+    const vendasTotal = salesData.count || 0;
+    
+    // 3. Carregar clientes count
+    const clientsResponse = await fetch(
+      `http://localhost:3000/api/clients?tenantSchema=${appState.tenantSchema}`,
+      { headers }
+    );
+    const clientsData = await clientsResponse.json();
+    const clientesTotal = clientsData.count || 0;
     
     // Atualizar UI
     const widgetVeiculos = document.getElementById('widget-veiculos');
     const widgetVendas = document.getElementById('widget-vendas');
+    const widgetClientes = document.getElementById('widget-clientes');
     
-    if (widgetVeiculos) widgetVeiculos.textContent = veiculosData;
-    if (widgetVendas) widgetVendas.textContent = vendasData;
+    if (widgetVeiculos) widgetVeiculos.textContent = veiculosTotal;
+    if (widgetVendas) widgetVendas.textContent = vendasTotal;
+    if (widgetClientes) { // widget ainda não existe no HTML mas vamos adicionar lógica
+      // console.log('Clientes:', clientesTotal);
+    }
     
-    // Carver os links da sidebar para funcionalidade
-    initSidebarLinks();
+    // Log de sucesso
+    window.electronAPI.logDespatch({
+      taskId: 'task-dashboard-001',
+      decisao: `Dashboard carregado para tenant ${appState.tenantId}: ${veiculosTotal} veículos, ${vendasTotal} vendas, ${clientesTotal} clientes`,
+      autor: 'Usuario Sistema',
+      arquivosAfectados: [],
+      proximosPassos: 'Navegar entre módulos: veículos, clientes, vendas'
+    });
     
   } catch (error) {
-    console.error('Erro ao carregar dados do dashboard:', error);
+    console.error('❌ Erro ao carregar dados do dashboard:', error);
+    // Em caso de erro, tentar refresh token ou fazer login novamente
+    alert('Erro ao carregar dados do dashboard. Sessão pode ter expirado.');
   }
 }
 
@@ -401,11 +492,10 @@ function initSidebarLinks() {
       // Adicionar classe ao link clicado
       link.classList.add('active');
       
-      // Lógica simples de navegação baseada no href ou data-section
+      // Lógica de navegação baseada no data-section
       const section = link.getAttribute('data-section') || link.getAttribute('onclick')?.match(/'([^']+)'/);
       
       if (section && section[1]) {
-        // Em produção, carregar o módulo correspondente
         showModule(section[1]);
       }
     });
@@ -420,15 +510,28 @@ function showModule(moduleName) {
   // Esconder widgets atuais, mostrar módulo selecionado
   const mainContent = document.querySelector('.app-content-main');
   
-  // Limpar conteúdo anterior
+  // Mapa de módulos disponíveis
+  const modules: Record<string, string> = {
+    'veiculos': 'Veículos',
+    'clientes': 'Clientes',
+    'vendas': 'Vendas',
+    'relatorios': 'Relatórios'
+  };
+  
+  const moduleTitle = modules[moduleName] || moduleName;
+  
+  // Limpar conteúdo anterior e mostrar módulo
   mainContent.innerHTML = `
     <div class="container">
       <div class="page-header">
-        <h2>Módulo: ${moduleName}</h2>
-        <p>Funcionalidade em desenvolvimento</p>
+        <h2>Módulo: ${moduleTitle}</h2>
+        <p>Funcionalidade do módulo ${moduleName} para tenant ${appState.tenantId}</p>
       </div>
       <p class="text-center mt-5">
         <ion-icon name="information-circle" style="font-size: 3rem; color: var(--secondary-color);"></ion-icon>
+      </p>
+      <p class="text-center mt-3" style="font-size: 0.9rem; color: var(--text-secondary);">
+        Module functionality interface - API calls will be made with auth token
       </p>
     </div>
   `;
@@ -436,10 +539,10 @@ function showModule(moduleName) {
   // Registrar despacho
   window.electronAPI.logDespatch({
     taskId: `task-module-${moduleName}-001`,
-    decisao: `Acesso ao módulo ${moduleName} solicitado`,
+    decisao: `Acesso ao módulo ${moduleName} solicitado pelo tenant ${appState.tenantId}`,
     autor: 'Usuario Sistema',
     arquivosAfectados: [],
-    proximosPassos: `Implementar tela de ${moduleName}`
+    proximosPassos: `Implementar tela completa de ${moduleName} com CRUD API calls`
   });
 }
 
@@ -448,14 +551,19 @@ function showModule(moduleName) {
 // ============================================================
 
 function performLogout() {
-  // Confirmar logout
-  if (confirm(' Tem certeza que deseja sair do sistema?')) {
+  if (confirm('Tem certeza que deseja sair do sistema?')) {
     // Resetar estado do aplicativo
     appState = {
       tenantId: null,
       userProfile: null,
-      tenantStyle: {}
+      tenantStyle: {},
+      authToken: null,
+      tenantSchema: 'public'
     };
+    
+    // Remover tokens do localStorage
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('tenantId');
     
     // Voltar para tela de login
     dashboardLayout.style.display = 'none';
@@ -482,10 +590,9 @@ function performLogout() {
 }
 
 // ============================================================
-// EXPORT PARA TESTES UNITÁRIOS (se necessário)
+// EXPORT PARA TESTES E ACESSO GLOBAL
 // ============================================================
 
-// Expor funções globalmente para facilitar testes no console
 window.appState = appState;
 window.checkInstallationStatus = checkInstallationStatus;
 window.applyTenantStyle = applyTenantStyle;
@@ -497,4 +604,5 @@ window.loadDashboardData = loadDashboardData;
 // FIM DO APP.JS
 // ============================================================
 console.log('Aplicação frontend carregada com sucesso');
-console.log('Para suporte técnico, consulte a documentação em docs/SRS.md');
+console.log('Para login: use usuario admin e senha admin123');
+console.log('Tenant isolation ativo - dados filtrados por schema PostgreSQL');

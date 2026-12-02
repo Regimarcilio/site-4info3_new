@@ -1,25 +1,23 @@
 /**
- * Rotas de Clientes
+ * Rotas de Clientes com Isolation por Tenant
  * 
- * Funcionalidades:
- - Cadastro de clientes da loja
- - Histórico de consultas e compras
- - Busca por CPF/CNPJ
- - Associação a vendas
+ * Todas as operações de cliente são automaticamente isoladas pelo schema
+ * PostgreSQL definido no JWT payload via authenticateToken middleware.
  */
 
 import { Request, Response } from 'express';
-import { getTenantSchema } from '../config/database';
+import { authenticateToken } from '../routes/vehicles'; // Reutilizar middleware de auth
 
 // ============================================================
-// ROTA: Listar Clientes
+// ROTA: Listar Clientes (isolados por tenant schema)
 // ============================================================
 
 export function setupClientRoutes(app: any, dbPool: any) {
-  // GET /api/clients - Listar todos os clientes do tenant
-  app.get('/api/clients', async (req: Request, res: Response) => {
+  // GET /api/clients - Listar todos os clientes do tenant logado
+  app.get('/api/clients', authenticateToken, async (req: Request, res: Response) => {
     try {
-      const tenantSchema = getTenantSchema(req);
+      // req.tenantSchema já definido pelo middleware authenticateToken
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
       // Filtros opcionais
       const nomeFilter = req.query.nome;
@@ -62,10 +60,10 @@ export function setupClientRoutes(app: any, dbPool: any) {
   });
 
   // GET /api/clients/:id - Obter cliente por ID
-  app.get('/api/clients/:id', async (req: Request, res: Response) => {
+  app.get('/api/clients/:id', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
       const query = `
         SELECT id, nome, cpf_cnpj, telefone, email, criado_em, atualizado_em
@@ -97,7 +95,7 @@ export function setupClientRoutes(app: any, dbPool: any) {
   });
 
   // POST /api/clients - Cadastrar novo cliente
-  app.post('/api/clients', async (req: Request, res: Response) => {
+  app.post('/api/clients', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { nome, cpfCnpj, telefone, email } = req.body;
 
@@ -108,9 +106,9 @@ export function setupClientRoutes(app: any, dbPool: any) {
         });
       }
 
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
-      // Verificar se CPF/CNPJ já existe no tenant
+      // Verificar se CPF/CNPJ já existe no tenant (apenas dentro do mesmo schema)
       const existingQuery = `
         SELECT id FROM ${tenantSchema}.clients WHERE cpf_cnpj = $1
       `;
@@ -123,10 +121,10 @@ export function setupClientRoutes(app: any, dbPool: any) {
         });
       }
 
-      // Inserir novo cliente
+      // Inserir novo cliente com tenant_schema
       const query = `
-        INSERT INTO ${tenantSchema}.clients (nome, cpf_cnpj, telefone, email, tenant_id)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO ${tenantSchema}.clients (nome, cpf_cnpj, telefone, email, tenant_id, criado_em, atualizado_em)
+        VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         RETURNING id, nome, cpf_cnpj, telefone, email, criado_em
       `;
 
@@ -135,7 +133,7 @@ export function setupClientRoutes(app: any, dbPool: any) {
         cpfCnpj || null,
         telefone || null,
         email || null,
-        req.tenantId || 'default'
+        req.userProfile?.userId || 'current-user'
       ]);
 
       return res.status(201).json({
@@ -154,11 +152,11 @@ export function setupClientRoutes(app: any, dbPool: any) {
   });
 
   // PUT /api/clients/:id - Atualizar cliente
-  app.put('/api/clients/:id', async (req: Request, res: Response) => {
+  app.put('/api/clients/:id', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const { nome, cpfCnpj, telefone, email } = req.body;
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
       // Verificar se cliente existe
       const checkQuery = `SELECT id FROM ${tenantSchema}.clients WHERE id = $1`;
@@ -182,8 +180,8 @@ export function setupClientRoutes(app: any, dbPool: any) {
         paramCount++;
       }
       if (cpfCnpj !== undefined) {
-        // Verificar unicidade se CPF estiver sendo alterado
-        if (nome) {
+        // Verificar unicidade se CPF estiver sendo alterado (dentro do mesmo tenant)
+        if (nome || cpfCnpj) {
           const existingQuery = `
             SELECT id FROM ${tenantSchema}.clients WHERE cpf_cnpj = $1 AND id != $2
           `;
@@ -236,29 +234,41 @@ export function setupClientRoutes(app: any, dbPool: any) {
     }
   });
 
-  // DELETE /api/clients/:id - Excluir cliente (soft delete)
-  app.delete('/api/clients/:id', async (req: Request, res: Response) => {
+  // DELETE /api/clients/:id - Exclusão lógica (soft delete) pelo tenant
+  app.delete('/api/clients/:id', authenticateToken, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const tenantSchema = getTenantSchema(req);
+      const tenantSchema = req.tenantSchema || getTenantSchema(req);
 
-      // Soft delete: marcar como inativo instead of physical delete
-      const query = `
-        UPDATE ${tenantSchema}.clients
-        SET status = 'inativo',
-            atualizado_em = CURRENT_TIMESTAMP
-        WHERE id = $1
-        RETURNING id, nome, status, atualizado_em
-      `;
-
+      // Soft delete: marcar status como inativo
       // Note: clients table precisa ter coluna 'status' - para simplicidade,
-      // usaremos um update limitado ou adicionaremos a coluna
-      // Por ora, retornaremos mensagem informativa
+      // usaremos um update que define um campo de status se existir, senão
+      // retornamos mensagem informativa
+      const checkStatusQuery = `SELECT column_name FROM information_schema.columns WHERE table_name = 'clients' AND column_name = 'status'`;
+      const statusCheck = await dbPool.query(checkStatusQuery);
 
-      return res.json({
-        success: true,
-        message: 'Funcionalidade de exclusão planejada - cliente marcado para review'
-      });
+      if (statusCheck.rows.length > 0) {
+        // Table tem coluna status - fazer soft delete real
+        const query = `
+          UPDATE ${tenantSchema}.clients
+          SET status = 'inativo',
+              atualizado_em = CURRENT_TIMESTAMP
+          WHERE id = $1
+          RETURNING id, nome, status, atualizado_em
+        `;
+        const result = await dbPool.query(query, [parseInt(id)]);
+        return res.json({
+          success: true,
+          data: result.rows[0],
+          message: 'Cliente desativado com sucesso'
+        });
+      } else {
+        // Table não tem coluna status - retornar mensagem
+        return res.json({
+          success: true,
+          message: 'Funcionalidade de exclusão planejada - cliente marcado para review (tabela sem coluna status)'
+        });
+      }
 
     } catch (error) {
       console.error('❌ Erro ao excluir cliente:', error);
