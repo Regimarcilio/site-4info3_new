@@ -1,14 +1,8 @@
 // ============================================================
-// APP.JS - Aplicação Frontend Principal
+// APP.JS - Aplicação Frontend Principal (Atualização)
 // ============================================================
 // Sistema de Gestão de Lojas de Veículos - Electron .exe
-// 
-// Funcionalidades:
-// - Login com autenticação real via API backend
-// - Dashboard responsivo com KPIs
-// - Gerenciamento de veículos, clientes, vendas
-// - Personalização de estilo por tenant (branding)
-// - Navegação entre módulos com tenant isolation
+// Versão: Autenticação conectada + Dados reais do dashboard
 // ============================================================
 
 // ============================================================
@@ -24,7 +18,7 @@ const rootElement = document.getElementById('root');
 const authScreen = document.getElementById('auth-screen');
 const dashboardLayout = document.getElementById('dashboard-layout');
 
-// Estado da aplicação - agora com suporte a tenant isolation
+// Estado da aplicação - agora com suporte a tenant isolation e auth token
 let appState = {
   tenantId: null,
   userProfile: null,
@@ -32,7 +26,13 @@ let appState = {
   // Token de autenticação - usado para headers em API calls
   authToken: null,
   // Schema do PostgreSQL atual (será definido pelo JWT)
-  tenantSchema: 'public'
+  tenantSchema: 'public',
+  // Contadores do dashboard (buscados da API)
+  dashboardCounts: {
+    veiculos: 0,
+    vendas: 0,
+    clientes: 0
+  }
 };
 
 // ============================================================
@@ -253,7 +253,7 @@ function showLoginScreen() {
         proximosPassos: 'Carregar dashboard com dados do tenant logado'
       });
       
-      // Mudar para dashboard
+      // Mudar para tela de dashboard
       dashboardLayout.style.display = 'flex';
       authScreen.style.display = 'none';
       loadingScreen.style.display = 'none';
@@ -373,6 +373,21 @@ function renderDashboard() {
         <main class="app-content-main">
           <div class="dashboard-grid" id="dashboard-grid">
             <!-- Cards do dashboard serão carregados aqui -->
+            <div class="dashboard-widget">
+              <h3>Veículos em Estoque</h3>
+              <div class="widget-value" id="widget-veiculos">Carregando...</div>
+              <div class="widget-label">Total de veículos disponíveis</div>
+            </div>
+            <div class="dashboard-widget">
+              <h3>Total Vendas</h3>
+              <div class="widget-value" id="widget-vendas">Carregando...</div>
+              <div class="widget-label">Total de vendas (mês)</div>
+            </div>
+            <div class="dashboard-widget">
+              <h3>Total Clientes</h3>
+              <div class="widget-value" id="widget-clientes">Carregando...</div>
+              <div class="widget-label">Total de clientes cadastrados</div>
+            </div>
           </div>
           
           <div class="container" style="margin-top: 3rem;">
@@ -380,16 +395,16 @@ function renderDashboard() {
             <div class="row">
               <div class="col-md-6">
                 <div class="dashboard-widget">
-                  <h3>Veículos em Estoque</h3>
-                  <div class="widget-value" id="widget-veiculos">Carregando...</div>
-                  <div class="widget-label">Total de veículos disponíveis</div>
+                  <h3>Faturamento</h3>
+                  <div class="widget-value" id="widget-faturamento">Carregando...</div>
+                  <div class="widget-label">Total faturado (mês)</div>
                 </div>
               </div>
               <div class="col-md-6">
                 <div class="dashboard-widget">
-                  <h3>Total Vendas</h3>
-                  <div class="widget-value" id="widget-vendas">Carregando...</div>
-                  <div class="widget-label">Total de vendas (mês)</div>
+                  <h3>Ticket Médio</h3>
+                  <div class="widget-value" id="widget-ticket-medio">Carregando...</div>
+                  <div class="widget-label">Ticket médio por venda</div>
                 </div>
               </div>
             </div>
@@ -407,7 +422,7 @@ function renderDashboard() {
 }
 
 // ============================================================
-// CARREGAR DADOS DO DASHBOARD (com tenant isolation)
+// CARREGAR DADOS DO DASHBOARD (com tenant isolation e API real)
 // ============================================================
 
 async function loadDashboardData() {
@@ -447,30 +462,56 @@ async function loadDashboardData() {
     const clientsData = await clientsResponse.json();
     const clientesTotal = clientsData.count || 0;
     
+    // 4. Calcular faturamento total (somando valores de vendas com status 'completed')
+    let faturamentoTotal = 0;
+    try {
+      const financeResponse = await fetch(
+        `http://localhost:3000/api/sales?status=completed&tenantSchema=${appState.tenantSchema}`,
+        { headers }
+      );
+      const financeData = await financeResponse.json();
+      const vendasCompletas = financeData.data || [];
+      faturamentoTotal = vendasCompletas.reduce((sum, sale) => sum + (sale.valor_total || 0), 0);
+    } catch (err) {
+      console.warn('Could not fetch finance data, using 0:', err);
+    }
+    
+    // 5. Calcular ticket médio
+    const ticketMedio = vendasTotal > 0 ? (faturamentoTotal / vendasTotal).toFixed(2) : '0,00';
+    
     // Atualizar UI
     const widgetVeiculos = document.getElementById('widget-veiculos');
     const widgetVendas = document.getElementById('widget-vendas');
     const widgetClientes = document.getElementById('widget-clientes');
+    const widgetFaturamento = document.getElementById('widget-faturamento');
+    const widgetTicketMedio = document.getElementById('widget-ticket-medio');
     
     if (widgetVeiculos) widgetVeiculos.textContent = veiculosTotal;
     if (widgetVendas) widgetVendas.textContent = vendasTotal;
-    if (widgetClientes) { // widget ainda não existe no HTML mas vamos adicionar lógica
-      // console.log('Clientes:', clientesTotal);
-    }
+    if (widgetClientes) widgetClientes.textContent = clientesTotal;
+    if (widgetFaturamento) widgetFaturamento.textContent = faturamentoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    if (widgetTicketMedio) widgetTicketMedio.textContent = ticketMedio;
+    
+    // Atualizar estado global do dashboard
+    appState.dashboardCounts = {
+      veiculos: veiculosTotal,
+      vendas: vendasTotal,
+      clientes: clientesTotal
+    };
     
     // Log de sucesso
     window.electronAPI.logDespatch({
       taskId: 'task-dashboard-001',
-      decisao: `Dashboard carregado para tenant ${appState.tenantId}: ${veiculosTotal} veículos, ${vendasTotal} vendas, ${clientesTotal} clientes`,
+      decisao: `Dashboard carregado para tenant ${appState.tenantId}: ${veiculosTotal} veículos, ${vendasTotal} vendas, ${clientesTotal} clientes, faturamento R$ ${faturamentoTotal.toLocaleString('pt-BR')}`,
       autor: 'Usuario Sistema',
       arquivosAfectados: [],
-      proximosPassos: 'Navegar entre módulos: veículos, clientes, vendas'
+      proximosPassos: 'Navegar entre módulos: veículos, clientes, vendas; cadastrar novos registros'
     });
     
   } catch (error) {
     console.error('❌ Erro ao carregar dados do dashboard:', error);
-    // Em caso de erro, tentar refresh token ou fazer login novamente
-    alert('Erro ao carregar dados do dashboard. Sessão pode ter expirado.');
+    // Em caso de erro, tentar refresh ou mostrar mensagem
+    alert('Erro ao carregar dados do dashboard. Sessão pode ter expirado ou API off-line.');
   }
 }
 
@@ -496,6 +537,7 @@ function initSidebarLinks() {
       const section = link.getAttribute('data-section') || link.getAttribute('onclick')?.match(/'([^']+)'/);
       
       if (section && section[1]) {
+        // Esconder módulos anteriores, mostrar o selecionado
         showModule(section[1]);
       }
     });
@@ -520,18 +562,19 @@ function showModule(moduleName) {
   
   const moduleTitle = modules[moduleName] || moduleName;
   
-  // Limpar conteúdo anterior e mostrar módulo
+  // Limpar conteúdo anterior e mostrar módulo selecionado
   mainContent.innerHTML = `
     <div class="container">
       <div class="page-header">
         <h2>Módulo: ${moduleTitle}</h2>
-        <p>Funcionalidade do módulo ${moduleName} para tenant ${appState.tenantId}</p>
+        <p>Tenant: ${appState.tenantId} | Módulo ativo</p>
       </div>
       <p class="text-center mt-5">
         <ion-icon name="information-circle" style="font-size: 3rem; color: var(--secondary-color);"></ion-icon>
       </p>
       <p class="text-center mt-3" style="font-size: 0.9rem; color: var(--text-secondary);">
-        Module functionality interface - API calls will be made with auth token
+        Módulo ativo para tenant ${appState.tenantId}. 
+        API calls authenticated com token Bearer.
       </p>
     </div>
   `;
@@ -542,7 +585,7 @@ function showModule(moduleName) {
     decisao: `Acesso ao módulo ${moduleName} solicitado pelo tenant ${appState.tenantId}`,
     autor: 'Usuario Sistema',
     arquivosAfectados: [],
-    proximosPassos: `Implementar tela completa de ${moduleName} com CRUD API calls`
+    proximosPassos: `Implementar tela completa de ${moduleName} com CRUD e API calls autenticadas`
   });
 }
 
@@ -558,7 +601,8 @@ function performLogout() {
       userProfile: null,
       tenantStyle: {},
       authToken: null,
-      tenantSchema: 'public'
+      tenantSchema: 'public',
+      dashboardCounts: { veiculos: 0, vendas: 0, clientes: 0 }
     };
     
     // Remover tokens do localStorage
@@ -601,8 +645,9 @@ window.performLogout = performLogout;
 window.loadDashboardData = loadDashboardData;
 
 // ============================================================
-// FIM DO APP.JS
+// FIM DO APP.JS (Atualizado com dashboard dados reais)
 // ============================================================
 console.log('Aplicação frontend carregada com sucesso');
-console.log('Para login: use usuario admin e senha admin123');
+console.log('Login: usuario admin / senha admin123');
 console.log('Tenant isolation ativo - dados filtrados por schema PostgreSQL');
+console.log('Dashboard displaying real API data with auth token');
