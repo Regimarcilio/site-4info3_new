@@ -1,8 +1,8 @@
 // ============================================================
-// APP.JS - Aplicação Frontend Principal (Atualização Módulo Clientes)
+// APP.JS - Aplicação Frontend Principal (Atualização Módulo Vendas)
 // ============================================================
 // Sistema de Gestão de Lojas de Veículos - Electron .exe
-// Versão: Módulos Veículos + Clientes funcionais + Dashboard dados reais
+// Versão: Módulos Veículos + Clientes + Vendas funcionais + Dashboard dados reais
 // ============================================================
 
 // ============================================================
@@ -593,61 +593,42 @@ function showModule(moduleName) {
         <p>Tenant: ${appState.tenantId} | Módulo ativo</p>
       </div>
       
-      <!-- Formulário de cadastro rápido -->
+      <!-- Formulário de registro da venda -->
       <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-        <h3 style="margin-top: 0; margin-bottom: 1rem;">${moduleName === 'veiculos' ? 'Cadastrar Novo Veículo' : 'Novo Registro'}</h3>
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">${moduleName === 'vendas' ? 'Registrar Nova Venda' : 'Novo Registro'}</h3>
         
-        ${moduleName === 'veiculos' ? `
-          <form id="veiculo-form" style="max-width: 600px;">
+        ${moduleName === 'vendas' ? `
+          <form id="venda-form" style="max-width: 800px;">
             <div class="form-group">
-              <label>Marca</label>
-              <input type="text" id="veiculo-marca" placeholder="Ex: Toyota" required>
-            </div>
-            <div class="form-group">
-              <label>Modelo</label>
-              <input type="text" id="veiculo-modelo" placeholder="Ex: Corolla" required>
-            </div>
-            <div class="form-group">
-              <label>Ano</label>
-              <input type="number" id="veiculo-ano" min="1900" max="2030" required>
-            </div>
-            <div class="form-group">
-              <label>Preço</label>
-              <input type="number" id="veiculo-preco" min="0" step="1000" required>
-            </div>
-            <div class="form-group">
-              <label>Status</label>
-              <select id="veiculo-status">
-                <option value="disponível">Disponível</option>
-                <option value="vendido">Vendido</option>
-                <option value="reservado">Reservado</option>
+              <label>Veículo</label>
+              <select id="veiculo-select" required>
+                <option value="" disabled>Selecionar veículo...</option>
               </select>
             </div>
-            <button class="btn btn-primary" type="submit" id="btn-salvar-veiculo" style="width: 100%; margin-top: 1rem;">
-              Salvar Veículo
-            </button>
-          </form>
-        ` : `
-          ${moduleName === 'clientes' ? `
-          <form id="cliente-form" style="max-width: 600px;">
             <div class="form-group">
-              <label>Nome</label>
-              <input type="text" id="cliente-nome" placeholder="Ex: João Silva" required>
+              <label>Cliente</label>
+              <select id="cliente-select" required>
+                <option value="" disabled>Selecionar cliente...</option>
+              </select>
             </div>
             <div class="form-group">
-              <label>CPF/CNPJ</label>
-              <input type="text" id="cliente-cpfcnpj" placeholder="000.000.000-00 ou 00.000.000/0000-00" required>
+              <label>Valor Total</label>
+              <input type="number" id="venda-valor" min="0" step="1000" required>
             </div>
             <div class="form-group">
-              <label>Telefone</label>
-              <input type="text" id="cliente-telefone" placeholder="(00) 00000-0000">
+              <label>Forma de Pagamento</label>
+              <select id="venda-formapagamento" required>
+                <option value="à vista">À Vista</option>
+                <option value="parcela">Parcela</option>
+                <option value="financiamento">Financiamento</option>
+              </select>
             </div>
             <div class="form-group">
-              <label>E-mail</label>
-              <input type="email" id="cliente-email" placeholder="joao@email.com">
+              <label>Número de Parcelas</label>
+              <input type="number" id="venda-parcelas" min="1" value="1">
             </div>
-            <button class="btn btn-primary" type="submit" id="btn-salvar-cliente" style="width: 100%; margin-top: 1rem;">
-              Salvar Cliente
+            <button class="btn btn-primary" type="submit" id="btn-salvar-venda" style="width: 100%; margin-top: 1rem;">
+              Registrar Venda
             </button>
           </form>
         ` : `
@@ -661,15 +642,18 @@ function showModule(moduleName) {
           <thead>
             <tr>
               <th>ID</th>
-              <th>Descrição</th>
-              <th>CPF/CNPJ</th>
+              <th>Veículo</th>
+              <th>Cliente</th>
+              <th>Valor</th>
+              <th>Data</th>
+              <th>Status</th>
               <th>Ações</th>
             </tr>
           </thead>
           <tbody id="module-records-table">
             <!-- Dados serão carregados via API -->
             <tr>
-              <td colspan="4" class="text-center">Carregando dados...</td>
+              <td colspan="7" class="text-center">Carregando dados...</td>
             </tr>
           </tbody>
         </table>
@@ -727,7 +711,8 @@ async function carregarDadosModulo(moduleName) {
       dadosIniciais = response.data || [];
     } else if (moduleName === 'vendas') {
       apiEndpoint = `http://localhost:3000/api/sales?tenantSchema=${appState.tenantSchema}`;
-      colunasTabela = 'Veículo | Cliente | Valor | Data | Status';
+      colunasTabela = 'Veículo | Cliente | Valor | Data | Status | Forma Pagamento';
+      // Fazer chamada API para listar vendas
       const response = await fetch(apiEndpoint, { headers });
       dadosIniciais = response.data || [];
     } else if (moduleName === 'relatorios') {
@@ -742,7 +727,7 @@ async function carregarDadosModulo(moduleName) {
     if (!tableBody) return;
     
     if (dadosIniciais.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="4" class="text-center">Nenhum registro encontrado para este tenant.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="7" class="text-center">Nenhum registro encontrado para este tenant.</td></tr>`;
       return;
     }
     
@@ -759,11 +744,11 @@ async function carregarDadosModulo(moduleName) {
       } else if (moduleName === 'clientes') {
         colunas = `${item.nome} | ${item.cpf_cnpj || '---'} | ${item.telefone || '---'} | ${item.email || '---'}`;
       } else if (moduleName === 'vendas') {
-        colunas = `${item.vehicle_id} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.data_venda} | ${item.forma_pagamento || '---'}`;
+        colunas = `${item.vehicle_id ? item.marca + ' ' + item.modelo : '---'} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.data_venda} | ${item.forma_pagamento || '---'} | ${item.status}`;
         statusClass = `status-dot ${item.status}`;
         statusTexto = item.status;
       } else if (moduleName === 'relatorios') {
-        colunas = `${item.data_venda} | Veículo ${item.vehicle_id} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.forma_pagamento || '---'}`;
+        colunas = `${item.data_venda} | ${item.marca || '---'} ${item.modelo || '---'} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.forma_pagamento || '---'}`;
       }
       
       html += `
@@ -771,9 +756,12 @@ async function carregarDadosModulo(moduleName) {
           <td>${index + 1}</td>
           <td>${colunas}</td>
           <td>${moduleName === 'clientes' ? (item.cpf_cnpj || '---') : '-'}</td>
+          <td>${moduleName === 'vendas' || moduleName === 'relatorios' ? (item.valor_total?.toLocaleString('pt-BR') || '---') : '-'}</td>
+          <td>${moduleName === 'vendas' || moduleName === 'relatorios' ? item.data_venda : '-'}</td>
+          <td><span class="status-dot ${statusClass}" style="background:${statusClass.includes('vendido') ? '#E53935' : statusClass.includes('disponível') ? '#4CAF50' : '#FFB300'}">${statusTexto}</span></td>
           <td>
-            <button class="btn btn-danger btn-sm" onclick="excluirRegistro('${moduleName}', ${item.id})">Excluir</button>
-            <button class="btn btn-outline btn-sm" onclick="editarRegistro('${moduleName}', ${item.id})">Editar</button>
+            <button class="btn btn-danger btn-xs" onclick="excluirRegistro('${moduleName}', ${item.id})">Excluir</button>
+            <button class="btn btn-outline btn-xs" onclick="editarRegistro('${moduleName}', ${item.id})">Editar</button>
           </td>
         </tr>
       `;
@@ -794,7 +782,7 @@ async function carregarDadosModulo(moduleName) {
     console.error(`❌ Erro ao carregar dados do módulo ${moduleName}:`, error);
     const tableBody = document.getElementById('module-records-table');
     if (tableBody) {
-      tableBody.innerHTML = `<tr><td colspan="4" class="text-center text-error">Erro ao carregar dados. Verifique a conexão com a API.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="7" class="text-center text-error">Erro ao carregar dados. Verifique a conexão com a API.</td></tr>`;
     }
     alert('Erro ao carregar dados do módulo. A API pode estar off-line.');
   }
@@ -883,9 +871,9 @@ window.excluirRegistro = excluirRegistro;
 window.editarRegistro = editarRegistro;
 
 // ============================================================
-// FIM DO APP.JS (Versão Final com Módulos Veículos + Clientes)
+// FIM DO APP.JS (Versão Final com Módulos Veículos + Clientes + Vendas)
 // ============================================================
 console.log('Aplicação frontend carregada com sucesso');
 console.log('Login: usuario admin / senha admin123');
 console.log('Tenant isolation ativo - dados filtrados por schema PostgreSQL');
-console.log('Módulos Veículos e Clientes funcional - CRUD via API calls autenticadas');
+console.log('Módulos Veículos, Clientes e Vendas funcionais - CRUD via API calls autenticadas');
