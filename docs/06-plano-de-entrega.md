@@ -1,9 +1,24 @@
 # Plano de Entrega e Handoff
 
+## 6.0 Pré-Development: Criação de Issues (Obrigatória)
+**Esta é uma fase NÃO NEGOCIÁVEL. Nenhum desenvolvimento deve ser iniciado antes que todas as issues correspondentes aos épicos e user stories do backlog sejam criadas no repositório GitHub. Esta regra é válida para este projeto e para todos os projetos futuros gerenciados pelo PLANMASTER sem exceção.**
+
+### Checklist de Issues Obrigatórias:
+- [ ] Issue criada para cada Epic (EP-001 a EP-007) com título, descrição, prioridade, riscos e critérios de aceite
+- [ ] Issue criada para cada User Story (US-001 a US-018) com template padronizado
+- [ ] Milestones definidos correspondendo aos sprints planejados
+- [ ] Labels atribuídos (feat, feature, docs, etc.)
+- [ ] Links das issues documentados no dev-log
+
+### Consequência da não-compliance:
+- Desenvolvimento NÃO iniciará até que o checklist esteja 100% completo
+- O agente PLANMASTER bloqueará o início da implementation phase
+- Risco de retrabalho e perda de rastreabilidade é inaceitável
+
 ## 6.1 Estrutura de Pastas Proposta (Final)
 
 ```
-/site-4info3_new/
+/autoflow/
 ├── docs/                    # Toda documentação do projeto
 │   ├── 01-visao-e-escopo.md
 │   ├── SRS.md

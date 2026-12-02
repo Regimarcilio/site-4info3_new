@@ -241,7 +241,7 @@ sequenceDiagram
 ## 4.5 Estrutura de Pastas Proposta
 
 ```text
-site-4info3_new/
+autoflow/
 ├── docs/                    # Documentação do SRS, UML, Scrum, etc.
 │   ├── 01-visao-e-escopo.md
 │   ├── SRS.md
