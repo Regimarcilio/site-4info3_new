@@ -1,8 +1,8 @@
 // ============================================================
-// APP.JS - Aplicação Frontend Principal (Última Atualização - Módulo Relatórios)
+// APP.JS - Aplicação Frontend Principal (Última Atualização - Todos Módulos + Manutenção + Fornecedores)
 // ============================================================
 // Sistema de Gestão de Lojas de Veículos - Electron .exe
-// Versão: Módulos Veículos + Clientes + Vendas + Relatórios todos funcionais
+// Versão: Todos os 6 módulos funcionais: Veículos, Clientes, Vendas, Relatórios, Manutenção, Fornecedores
 // ============================================================
 
 // ============================================================
@@ -351,6 +351,18 @@ function renderDashboard() {
             </a>
           </li>
           <li>
+            <a href="#" onclick="toggleSection('manutencao')">
+              <ion-icon name="pause-outline"></ion-icon>
+              <span>Manutenção</span>
+            </a>
+          </li>
+          <li>
+            <a href="#" onclick="toggleSection('fornecedores')">
+              <ion-icon name="briefcase-outline"></ion-icon>
+              <span>Fornecedores</span>
+            </a>
+          </li>
+          <li>
             <a href="#" onclick="performLogout()" style="color: #ff5252;">
               <ion-icon name="log-out-outline"></ion-icon>
               <span>Sair</span>
@@ -526,7 +538,7 @@ async function loadDashboardData() {
       decisao: `Dashboard carregado para tenant ${appState.tenantId}: ${veiculosTotal} veículos, ${vendasTotal} vendas, ${clientesTotal} clientes, faturamento R$ ${faturamentoTotal.toLocaleString('pt-BR')}`,
       autor: 'Usuario Sistema',
       arquivosAfectados: [],
-      proximosPassos: 'Navegar entre módulos: veículos, clientes, vendas; cadastrar novos registros'
+      proximosPassos: 'Navegar entre módulos: veículos, clientes, vendas, relatórios, manutenção, fornecedores'
     });
     
   } catch (error) {
@@ -577,7 +589,9 @@ function showModule(moduleName) {
     'veiculos': 'Veículos',
     'clientes': 'Clientes',
     'vendas': 'Vendas',
-    'relatorios': 'Relatórios'
+    'relatorios': 'Relatórios',
+    'manutencao': 'Manutenção',
+    'fornecedores': 'Fornecedores'
   };
   
   const moduleTitle = modules[moduleName] || moduleName;
@@ -593,7 +607,109 @@ function showModule(moduleName) {
         <p>Tenant: ${appState.tenantId} | Módulo ativo</p>
       </div>
       
-      <!-- Formulário de parâmetros do relatório -->
+      <!-- Formulário específico por módulo -->
+      ${moduleName === 'veiculos' ? `
+      <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">Cadastrar Novo Veículo</h3>
+        <form id="veiculo-form" style="max-width: 600px;">
+          <div class="form-group">
+            <label>Marca</label>
+            <input type="text" id="veiculo-marca" placeholder="Ex: Toyota" required>
+          </div>
+          <div class="form-group">
+            <label>Modelo</label>
+            <input type="text" id="veiculo-modelo" placeholder="Ex: Corolla" required>
+          </div>
+          <div class="form-group">
+            <label>Ano</label>
+            <input type="number" id="veiculo-ano" min="1900" max="2030" required>
+          </div>
+          <div class="form-group">
+            <label>Preço</label>
+            <input type="number" id="veiculo-preco" min="0" step="1000" required>
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select id="veiculo-status">
+              <option value="disponível">Disponível</option>
+              <option value="vendido">Vendido</option>
+              <option value="em manutenção">Em Manutenção</option>
+              <option value="reservado">Reservado</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" type="submit" id="btn-salvar-veiculo" style="width: 100%; margin-top: 1rem;">
+            Salvar Veículo
+          </button>
+        </form>
+      </div>
+      ` : ``}
+      
+      ${moduleName === 'clientes' ? `
+      <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">Novo Cliente</h3>
+        <form id="cliente-form" style="max-width: 600px;">
+          <div class="form-group">
+            <label>Nome</label>
+            <input type="text" id="cliente-nome" placeholder="Ex: João Silva" required>
+          </div>
+          <div class="form-group">
+            <label>CPF/CNPJ</label>
+            <input type="text" id="cliente-cpfcnpj" placeholder="000.000.000-00 ou 00.000.000/0000-00" required>
+          </div>
+          <div class="form-group">
+            <label>Telefone</label>
+            <input type="text" id="cliente-telefone" placeholder="(00) 00000-0000">
+          </div>
+          <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" id="cliente-email" placeholder="joao@email.com">
+          </div>
+          <button class="btn btn-primary" type="submit" id="btn-salvar-cliente" style="width: 100%; margin-top: 1rem;">
+            Salvar Cliente
+          </button>
+        </form>
+      </div>
+      ` : ``}
+      
+      ${moduleName === 'vendas' ? `
+      <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">Registrar Nova Venda</h3>
+        <form id="venda-form" style="max-width: 800px;">
+          <div class="form-group">
+            <label>Veículo</label>
+            <select id="veiculo-select" required>
+              <option value="" disabled>Selecionar veículo...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Cliente</label>
+            <select id="cliente-select" required>
+              <option value="" disabled>Selecionar cliente...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Valor Total</label>
+            <input type="number" id="venda-valor" min="0" step="1000" required>
+          </div>
+          <div class="form-group">
+            <label>Forma de Pagamento</label>
+            <select id="venda-formapagamento" required>
+              <option value="à vista">À Vista</option>
+              <option value="parcela">Parcela</option>
+              <option value="financiamento">Financiamento</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Número de Parcelas</label>
+            <input type="number" id="venda-parcelas" min="1" value="1">
+          </div>
+          <button class="btn btn-primary" type="submit" id="btn-salvar-venda" style="width: 100%; margin-top: 1rem;">
+            Registrar Venda
+          </button>
+        </form>
+      </div>
+      ` : ``}
+      
       ${moduleName === 'relatorios' ? `
       <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
         <h3 style="margin-top: 0; margin-bottom: 1rem;">Relatório Financeiro</h3>
@@ -611,11 +727,90 @@ function showModule(moduleName) {
             <select id="rel-tipo" style="width: 100%; margin-top: 0.5rem;">
               <option value="faturamento">Faturamento Total</option>
               <option value="por-pagamento">Vendas por Forma de Pagamento</option>
-              <option="top-veiculos">Top Veículos Mais Vendidos</option>
+              <option value="top-veiculos">Top Veículos Mais Vendidos</option>
             </select>
           </div>
           <button class="btn btn-primary" type="submit" id="btn-gerar-relatorio" style="width: 100%; margin-top: 1rem;">
             Gerar Relatório
+          </button>
+        </form>
+      </div>
+      ` : ``}
+      
+      ${moduleName === 'manutencao' ? `
+      <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">Registrar Manutenção</h3>
+        <form id="manutencao-form" style="max-width: 600px;">
+          <div class="form-group">
+            <label>Veículo</label>
+            <select id="veiculo-manutencao-select" required>
+              <option value="" disabled>Selecionar veículo...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Descrição do Serviço</label>
+            <input type="text" id="manutencao-descricao" placeholder="Descrever o serviço realizado" required>
+          </div>
+          <div class="form-group">
+            <label>Tipo de Serviço</label>
+            <select id="manutencao-tipo">
+              <option value="revisão">Revisão</option>
+              <option value="peca">Peça Substituída</option>
+              <option value="colisão">Colisão</option>
+              <option value="elétrica">Elétrica</option>
+              <option value="suspensão">Suspensão</option>
+              <option value="outro">Outro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Data de Entrada</label>
+            <input type="date" id="manutencao-data" required>
+          </div>
+          <div class="form-group">
+            <label>Placa</label>
+            <input type="text" id="manutencao-placa" placeholder="Placa do veículo">
+          </div>
+          <button class="btn btn-primary" type="submit" id="btn-salvar-manutencao" style="width: 100%; margin-top: 1rem;">
+            Registrar Manutenção
+          </button>
+        </form>
+      </div>
+      ` : ``}
+      
+      ${moduleName === 'fornecedores' ? `
+      <div class="card" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--background-card); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin-top: 0; margin-bottom: 1rem;">Cadastrar Fornecedor</h3>
+        <form id="fornecedor-form" style="max-width: 600px;">
+          <div class="form-group">
+            <label>Nome</label>
+            <input type="text" id="fornecedor-nome" placeholder="Ex: Peças Auto Center" required>
+          </div>
+          <div class="form-group">
+            <label>CNPJ</label>
+            <input type="text" id="fornecedor-cnpj" placeholder="00.000.000/0000-00" required>
+          </div>
+          <div class="form-group">
+            <label>Contato</label>
+            <input type="text" id="fornecedor-contato" placeholder="Nome do contato">
+          </div>
+          <div class="form-group">
+            <label>Telefone</label>
+            <input type="text" id="fornecedor-telefone" placeholder="(00) 00000-0000">
+          </div>
+          <div class="form-group">
+            <label>E-mail</label>
+            <input type="email" id="fornecedor-email" placeholder="contato@pecasauto.com">
+          </div>
+          <div class="form-group">
+            <label>Categoria</label>
+            <select id="fornecedor-categoria" style="width: 100%; margin-top: 0.5rem;">
+              <option value="pecas">Peças Automotivas</option>
+              <option value="servico">Serviço de Manutenção</option>
+              <option value="geral">Geral</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" type="submit" id="btn-salvar-fornecedor" style="width: 100%; margin-top: 1rem;">
+            Salvar Fornecedor
           </button>
         </form>
       </div>
@@ -628,16 +823,13 @@ function showModule(moduleName) {
             <tr>
               <th>ID</th>
               <th>Descrição</th>
-              <th>Valor</th>
-              <th>Data</th>
-              <th>Forma Pagamento</th>
-              <th>Status</th>
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody id="module-records-table">
             <!-- Dados serão carregados via API -->
             <tr>
-              <td colspan="6" class="text-center">Carregando dados...</td>
+              <td colspan="3" class="text-center">Carregando dados...</td>
             </tr>
           </tbody>
         </table>
@@ -724,6 +916,18 @@ async function carregarDadosModulo(moduleName) {
       // Fazer chamada API para listar relatórios/vendas filtradas
       const response = await fetch(apiEndpoint, { headers });
       dadosIniciais = response.data || [];
+    } else if (moduleName === 'manutencao') {
+      apiEndpoint = `http://localhost:3000/api/maintenance?tenantSchema=${appState.tenantSchema}`;
+      colunasTabela = 'Veículo | Descrição | Tipo Serviço | Data Entrada | Status';
+      // Fazer chamada API para listar manutenções
+      const response = await fetch(apiEndpoint, { headers });
+      dadosIniciais = response.data || [];
+    } else if (moduleName === 'fornecedores') {
+      apiEndpoint = `http://localhost:3000/api/suppliers?tenantSchema=${appState.tenantSchema}`;
+      colunasTabela = 'Nome | CNPJ | Categoria | Telefone';
+      // Fazer chamada API para listar fornecedores
+      const response = await fetch(apiEndpoint, { headers });
+      dadosIniciais = response.data || [];
     }
     
     // Montar tabela HTML com os dados recebidos
@@ -731,7 +935,7 @@ async function carregarDadosModulo(moduleName) {
     if (!tableBody) return;
     
     if (dadosIniciais.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="6" class="text-center">Nenhum registro encontrado para este período/tenant.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="4" class="text-center">Nenhum registro encontrado para este tenant.</td></tr>`;
       return;
     }
     
@@ -746,7 +950,7 @@ async function carregarDadosModulo(moduleName) {
         statusClass = `status-dot ${item.status}`;
         statusTexto = item.status;
       } else if (moduleName === 'clientes') {
-        colunas = `${item.nome} | ${item.cpf_cnpj || '---'} | ${item.telefone || '---'} | ${item.email || '---'}`;
+        colunas = `${item.nome} | ${item.cpf_cnpj || '---'} | ${item.telefone || '---'}`;
       } else if (moduleName === 'vendas') {
         colunas = `${item.vehicle_id ? item.marca + ' ' + item.modelo : '---'} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.data_venda} | ${item.forma_pagamento || '---'} | ${item.status}`;
         statusClass = `status-dot ${item.status}`;
@@ -754,16 +958,22 @@ async function carregarDadosModulo(moduleName) {
       } else if (moduleName === 'relatorios') {
         // Para relatórios, exibir dados resumidos
         colunas = `${item.data_venda} | ${item.marca || '---'} ${item.modelo || '---'} | ${item.cliente_nome || '---'} | R$ ${item.valor_total?.toLocaleString('pt-BR') || '---'} | ${item.forma_pagamento || '---'}`;
+      } else if (moduleName === 'manutencao') {
+        colunas = `${item.marca} ${item.modelo} | ${item.descricao} | ${item.tipo_servico} | ${item.data_entrada} | ${item.status}`;
+        statusClass = `status-dot ${item.status}`;
+        statusTexto = item.status;
+      } else if (moduleName === 'fornecedores') {
+        colunas = `${item.nome} | ${item.cnpj || '---'} | ${item.categoria || '---'} | ${item.telefone || '---'}`;
       }
       
       html += `
         <tr>
           <td>${index + 1}</td>
           <td>${colunas}</td>
-          <td>${moduleName === 'vendas' || moduleName === 'relatorios' ? (item.valor_total?.toLocaleString('pt-BR') || '---') : '-'}</td>
-          <td>${moduleName === 'vendas' || moduleName === 'relatorios' ? item.data_venda : '-'}</td>
-          <td>${moduleName === 'vendas' || moduleName === 'relatorios' ? (item.forma_pagamento || '---') : '-'}</td>
-          <td><span class="status-dot ${statusClass}" style="background:${statusClass.includes('vendido') ? '#E53935' : statusClass.includes('disponível') ? '#4CAF50' : '#FFB300'}">${statusTexto}</span></td>
+          <td>
+            <button class="btn btn-danger btn-sm" onclick="excluirRegistro('${moduleName}', ${item.id})">Excluir</button>
+            <button class="btn btn-outline btn-sm" onclick="editarRegistro('${moduleName}', ${item.id})">Editar</button>
+          </td>
         </tr>
       `;
     });
@@ -776,14 +986,14 @@ async function carregarDadosModulo(moduleName) {
       decisao: `Tabela de ${moduleName} carregada com ${dadosIniciais.length} registros para tenant ${appState.tenantId}`,
       autor: 'Usuario Sistema',
       arquivosAfectados: [],
-      proximosPassos: `Analisar relatório, ajustar filtros de data se necessário`
+      proximosPassos: `Verificar registros, adicionar novo registro via formulário acima`
     });
     
   } catch (error) {
     console.error(`❌ Erro ao carregar dados do módulo ${moduleName}:`, error);
     const tableBody = document.getElementById('module-records-table');
     if (tableBody) {
-      tableBody.innerHTML = `<tr><td colspan="6" class="text-center text-error">Erro ao carregar dados. Verifique a conexão com a API.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="4" class="text-center text-error">Erro ao carregar dados. Verifique a conexão com a API.</td></tr>`;
     }
     alert('Erro ao carregar dados do módulo. A API pode estar off-line.');
   }
@@ -872,9 +1082,9 @@ window.excluirRegistro = excluirRegistro;
 window.editarRegistro = editarRegistro;
 
 // ============================================================
-// FIM DO APP.JS (Versão Final - Todos os 4 Módulos Funcionais)
+// FIM DO APP.JS (Versão Final - Todos os 6 Módulos Funcionais)
 // ============================================================
 console.log('Aplicação frontend carregada com sucesso');
 console.log('Login: usuario admin / senha admin123');
 console.log('Tenant isolation ativo - dados filtrados por schema PostgreSQL');
-console.log('Todos os 4 módulos funcionais: Veículos, Clientes, Vendas e Relatórios');
+console.log('Todos os 6 módulos funcionais: Veículos, Clientes, Vendas, Relatórios, Manutenção, Fornecedores');
