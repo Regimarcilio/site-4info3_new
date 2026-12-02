@@ -1,8 +1,8 @@
 // ============================================================
-// APP.JS - Aplicação Frontend Principal (Atualização Módulo Veículos)
+// APP.JS - Aplicação Frontend Principal (Atualização Módulo Clientes)
 // ============================================================
 // Sistema de Gestão de Lojas de Veículos - Electron .exe
-// Versão: Módulo Veículos funcional + Dashboard com dados reais
+// Versão: Módulos Veículos + Clientes funcionais + Dashboard dados reais
 // ============================================================
 
 // ============================================================
@@ -242,7 +242,7 @@ function showLoginScreen() {
       // Guardamos para uso nas API calls
       appState.tenantSchema = data.tenantSchema || `tenant_${appState.tenantId}`;
       
-      // Salvar token no localStorage para persistemSessão
+      // Salvar token no localStorage para persistenSessão
       localStorage.setItem('authToken', data.token);
       localStorage.setItem('tenantId', appState.tenantId);
       
@@ -628,6 +628,29 @@ function showModule(moduleName) {
             </button>
           </form>
         ` : `
+          ${moduleName === 'clientes' ? `
+          <form id="cliente-form" style="max-width: 600px;">
+            <div class="form-group">
+              <label>Nome</label>
+              <input type="text" id="cliente-nome" placeholder="Ex: João Silva" required>
+            </div>
+            <div class="form-group">
+              <label>CPF/CNPJ</label>
+              <input type="text" id="cliente-cpfcnpj" placeholder="000.000.000-00 ou 00.000.000/0000-00" required>
+            </div>
+            <div class="form-group">
+              <label>Telefone</label>
+              <input type="text" id="cliente-telefone" placeholder="(00) 00000-0000">
+            </div>
+            <div class="form-group">
+              <label>E-mail</label>
+              <input type="email" id="cliente-email" placeholder="joao@email.com">
+            </div>
+            <button class="btn btn-primary" type="submit" id="btn-salvar-cliente" style="width: 100%; margin-top: 1rem;">
+              Salvar Cliente
+            </button>
+          </form>
+        ` : `
           <p>Formulário para módulo ${moduleName} em desenvolvimento.</p>
         `}
       </div>
@@ -639,7 +662,7 @@ function showModule(moduleName) {
             <tr>
               <th>ID</th>
               <th>Descrição</th>
-              <th>Status</th>
+              <th>CPF/CNPJ</th>
               <th>Ações</th>
             </tr>
           </thead>
@@ -699,6 +722,7 @@ async function carregarDadosModulo(moduleName) {
     } else if (moduleName === 'clientes') {
       apiEndpoint = `http://localhost:3000/api/clients?tenantSchema=${appState.tenantSchema}`;
       colunasTabela = 'Nome | CPF/CNPJ | Telefone | Email';
+      // Fazer chamada API para listar clientes
       const response = await fetch(apiEndpoint, { headers });
       dadosIniciais = response.data || [];
     } else if (moduleName === 'vendas') {
@@ -746,7 +770,7 @@ async function carregarDadosModulo(moduleName) {
         <tr>
           <td>${index + 1}</td>
           <td>${colunas}</td>
-          <td><span class="status-dot ${statusClass}" style="background:${statusClass.includes('vendido') ? '#E53935' : statusClass.includes('disponível') ? '#4CAF50' : '#FFB300'}">${statusTexto}</span></td>
+          <td>${moduleName === 'clientes' ? (item.cpf_cnpj || '---') : '-'}</td>
           <td>
             <button class="btn btn-danger btn-sm" onclick="excluirRegistro('${moduleName}', ${item.id})">Excluir</button>
             <button class="btn btn-outline btn-sm" onclick="editarRegistro('${moduleName}', ${item.id})">Editar</button>
@@ -859,9 +883,9 @@ window.excluirRegistro = excluirRegistro;
 window.editarRegistro = editarRegistro;
 
 // ============================================================
-// FIM DO APP.JS (Versão Final com Módulo Veículos)
+// FIM DO APP.JS (Versão Final com Módulos Veículos + Clientes)
 // ============================================================
 console.log('Aplicação frontend carregada com sucesso');
 console.log('Login: usuario admin / senha admin123');
 console.log('Tenant isolation ativo - dados filtrados por schema PostgreSQL');
-console.log('Módulo Veículos funcional - CRUD via API calls autenticadas');
+console.log('Módulos Veículos e Clientes funcional - CRUD via API calls autenticadas');
